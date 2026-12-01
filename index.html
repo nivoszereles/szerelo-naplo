@@ -321,6 +321,11 @@ function fmtDate(iso){ var p=iso.split("-"); return p[2]+"."+p[1]+"."; }
 function fmtDateFull(iso){ var p=iso.split("-"); return p[0]+"."+p[1]+"."+p[2]+"."; }
 function diffDays(a,b){ return Math.round((new Date(a)-new Date(b))/86400000); }
 function weekday(ym,day){ return new Date(parseInt(ym.split("-")[0]),parseInt(ym.split("-")[1])-1,day).getDay(); }
+function isSaturday(dateStr){
+  if (!dateStr) return false;
+  var parts = dateStr.split("-");
+  return new Date(parseInt(parts[0],10), parseInt(parts[1],10)-1, parseInt(parts[2],10)).getDay() === 6;
+}
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
 function smoothScrollToTop(duration){
   duration = duration || 450;
@@ -476,6 +481,7 @@ function ajtoRepairPay(entry, person){
   return (workedHoursOf(entry)||0) * ajtoRepairRate(person);
 }
 var AJTO_HOURLY_MIN_CUTOFF = "2026-11-01";
+var AJTO_SATURDAY_PAY_CAP = 30000;
 function ajtoBasePay(entry, person){
   var items = STATE.catalog.ajto.items, itemsTotal = 0, anyQty = false;
   for (var i=0;i<items.length;i++){
@@ -598,13 +604,20 @@ function calcEntryValue(entry, person){
   }
   if (entry.dayType !== "work") return 0;
   if (person.trade === "ajto") {
-    if (entry.repairDay) return ajtoRepairPay(entry, person);
-    var base = ajtoBasePay(entry, person);
-    if (ajtoHourlyMinActive(entry)){
-      var hourlyPay = ajtoHourlyPay(entry, person);
-      return hourlyPay!=null ? Math.max(base, hourlyPay) : base;
+    var ajtoVal;
+    if (entry.repairDay){
+      ajtoVal = ajtoRepairPay(entry, person);
+    } else {
+      var base = ajtoBasePay(entry, person);
+      if (ajtoHourlyMinActive(entry)){
+        var hourlyPay = ajtoHourlyPay(entry, person);
+        ajtoVal = hourlyPay!=null ? Math.max(base, hourlyPay) : base;
+      } else {
+        ajtoVal = base + ajtoOvertimePay(entry, person);
+      }
     }
-    return base + ajtoOvertimePay(entry, person);
+    if (isSaturday(entry.date)) ajtoVal = Math.min(ajtoVal*2, AJTO_SATURDAY_PAY_CAP);
+    return ajtoVal;
   } else {
     var b = keritesHourBreakdown(entry);
     var payHours = b.clocked!=null ? Math.max(b.perf, b.clocked) : b.perf;
@@ -2518,7 +2531,7 @@ function buildPersonMonthTab(person, month, locked){
       '</select></td>' +
       itemCells + extraCells +
       '<td><input type="text" data-pm-field="comment" value="'+escapeHtml((e&&e.comment)||"")+'"'+(locked?" disabled":"")+'></td>' +
-      '<td class="mono">'+fmtFt(val)+'</td>' +
+      '<td class="mono">'+fmtFt(val)+(e && isAjto && dt==="work" && isSaturday(dateStr) ? '<br><span class="pill info" style="font-size:.62rem">szombat ×2, max '+fmtFt(AJTO_SATURDAY_PAY_CAP)+'</span>' : '')+'</td>' +
       '</tr>';
   }
 
@@ -3429,6 +3442,7 @@ function openEntryModal(personId, date){
       (person.trade==="ajto" && !e.repairDay && ajtoHourlyMinActive(e) && ajtoHourlyMinWon(e,person) ? '<div class="recent-item"><span>Órás minimum ('+(workedHoursOf(e)||0).toFixed(2)+' óra × '+fmtFt(ajtoOvertimeRate(person))+'/óra)</span><span class="mono">'+fmtFt(ajtoHourlyPay(e,person))+'</span></div>' : '') +
       (person.trade==="kerites" && (e.bontasFestesOra||e.garanciaEgyebOra) ? '<div class="recent-item"><span>Bontás/festés + garancia</span><span class="mono">'+((e.bontasFestesOra||0)+(e.garanciaEgyebOra||0))+' óra</span></div>' : '') +
       (person.trade==="kerites" ? keritesHoursInfoHtml(e) : '') +
+      (person.trade==="ajto" && e.dayType==="work" && isSaturday(e.date) ? '<p class="pill info" style="margin-bottom:.6rem">Szombati munkavégzés — dupla bér, max '+fmtFt(AJTO_SATURDAY_PAY_CAP)+'</p>' : '') +
       '<div class="recent-item"><strong>Érték</strong><strong class="mono">'+fmtFt(calcEntryValue(e,person))+'</strong></div>' +
       (e.comment ? '<p style="margin-top:.6rem">"'+escapeHtml(e.comment)+'"</p>' : '');
   }
