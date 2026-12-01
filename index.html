@@ -475,6 +475,34 @@ function ajtoRepairRate(person){
 function ajtoRepairPay(entry, person){
   return (workedHoursOf(entry)||0) * ajtoRepairRate(person);
 }
+var AJTO_HOURLY_MIN_CUTOFF = "2026-11-01";
+function ajtoBasePay(entry, person){
+  var items = STATE.catalog.ajto.items, itemsTotal = 0, anyQty = false;
+  for (var i=0;i<items.length;i++){
+    var key = items[i].key;
+    var q = (entry.items && entry.items[key]) || 0;
+    if (q>0) anyQty = true;
+    var cap = AJTO_DAILY_CAPPED_ITEM_KEYS[key];
+    var payQty = (cap!=null && q>cap) ? cap : q;
+    itemsTotal += payQty * (person.prices[key]||0);
+  }
+  if (!anyQty && entry.doorLines && entry.doorLines.length) anyQty = true;
+  var travel = anyQty ? (person.travelFeePerDay||0) : 0;
+  return itemsTotal + travel;
+}
+function ajtoHourlyMinActive(entry){
+  return entry.date >= AJTO_HOURLY_MIN_CUTOFF;
+}
+function ajtoHourlyPay(entry, person){
+  var rate = ajtoOvertimeRate(person);
+  var clocked = workedHoursOf(entry);
+  return (rate>0 && clocked!=null) ? clocked*rate : null;
+}
+function ajtoHourlyMinWon(entry, person){
+  if (!ajtoHourlyMinActive(entry)) return false;
+  var hp = ajtoHourlyPay(entry, person);
+  return hp!=null && hp > ajtoBasePay(entry, person);
+}
 function keritesOverrideItem(entry){
   var kitems = STATE.catalog.kerites.items;
   for (var i=0;i<kitems.length;i++){
@@ -571,19 +599,12 @@ function calcEntryValue(entry, person){
   if (entry.dayType !== "work") return 0;
   if (person.trade === "ajto") {
     if (entry.repairDay) return ajtoRepairPay(entry, person);
-    var items = STATE.catalog.ajto.items, itemsTotal = 0, anyQty = false;
-    for (var i=0;i<items.length;i++){
-      var key = items[i].key;
-      var q = (entry.items && entry.items[key]) || 0;
-      if (q>0) anyQty = true;
-      var cap = AJTO_DAILY_CAPPED_ITEM_KEYS[key];
-      var payQty = (cap!=null && q>cap) ? cap : q;
-      itemsTotal += payQty * (person.prices[key]||0);
+    var base = ajtoBasePay(entry, person);
+    if (ajtoHourlyMinActive(entry)){
+      var hourlyPay = ajtoHourlyPay(entry, person);
+      return hourlyPay!=null ? Math.max(base, hourlyPay) : base;
     }
-    if (!anyQty && entry.doorLines && entry.doorLines.length) anyQty = true;
-    var travel = anyQty ? (person.travelFeePerDay||0) : 0;
-    var overtime = ajtoOvertimePay(entry, person);
-    return itemsTotal + travel + overtime;
+    return base + ajtoOvertimePay(entry, person);
   } else {
     var b = keritesHourBreakdown(entry);
     var payHours = b.clocked!=null ? Math.max(b.perf, b.clocked) : b.perf;
@@ -2443,7 +2464,7 @@ function buildPersonMonthTab(person, month, locked){
   }
   var itemHeadCells = items.map(function(it){ return '<th>'+itemColLabel(it)+'</th>'; }).join("");
   var extraHeadCells = isAjto
-    ? '<th>Javítás<br><span class="muted" style="font-weight:400;font-size:.68rem">egész napos</span></th><th>Túlóra<br><span class="muted" style="font-weight:400;font-size:.68rem">9 óra fölött</span></th><th>Kezdés</th><th>Vég</th><th>Csapatszín</th><th>Probléma</th>'
+    ? '<th>Javítás<br><span class="muted" style="font-weight:400;font-size:.68rem">egész napos</span></th><th>Túlóra<br><span class="muted" style="font-weight:400;font-size:.68rem">9 óra fölött / órás min.</span></th><th>Kezdés</th><th>Vég</th><th>Csapatszín</th><th>Probléma</th>'
     : '<th>Kezdés</th><th>Vég</th><th>Bontás/<br>festés</th><th>Garancia/<br>egyéb</th>';
 
   var rows = "";
@@ -2461,11 +2482,13 @@ function buildPersonMonthTab(person, month, locked){
       return '<td><input type="number" min="0" data-pm-item="'+it.key+'" value="'+q+'"'+(locked?" disabled":"")+'></td>';
     }).join("");
 
-    var otHours = (e && person.trade==="ajto" && !e.repairDay) ? ajtoOvertimeHours(e) : 0;
-    var otPay = (e && person.trade==="ajto" && !e.repairDay) ? ajtoOvertimePay(e, person) : 0;
+    var hourlyMinActive = e && person.trade==="ajto" && !e.repairDay && ajtoHourlyMinActive(e);
+    var otHours = (e && person.trade==="ajto" && !e.repairDay && !hourlyMinActive) ? ajtoOvertimeHours(e) : 0;
+    var otPay = (e && person.trade==="ajto" && !e.repairDay && !hourlyMinActive) ? ajtoOvertimePay(e, person) : 0;
+    var hourlyMinWon = hourlyMinActive && ajtoHourlyMinWon(e, person);
     var extraCells = isAjto
       ? '<td style="text-align:center"><input type="checkbox" data-pm-field="repairDay" style="width:1.2rem;height:1.2rem"'+(e&&e.repairDay?" checked":"")+(locked?" disabled":"")+'></td>' +
-        '<td class="mono" style="text-align:center">'+(e && e.repairDay ? fmtFt(ajtoRepairPay(e,person)) : (otHours>0 ? otHours.toFixed(2)+' ó<br>'+fmtFt(otPay) : '—'))+'</td>' +
+        '<td class="mono" style="text-align:center">'+(e && e.repairDay ? fmtFt(ajtoRepairPay(e,person)) : hourlyMinActive ? (hourlyMinWon ? 'Órás min.<br>'+fmtFt(ajtoHourlyPay(e,person)) : '—') : (otHours>0 ? otHours.toFixed(2)+' ó<br>'+fmtFt(otPay) : '—'))+'</td>' +
         '<td><input type="time" data-pm-field="workStart" value="'+escapeHtml((e&&e.workStart)||"")+'"'+(locked?" disabled":"")+'></td>' +
         '<td><input type="time" data-pm-field="workEnd" value="'+escapeHtml((e&&e.workEnd)||"")+'"'+(locked?" disabled":"")+'></td>' +
         '<td><select data-pm-field="teamColor"'+(locked?" disabled":"")+'>' +
@@ -3181,7 +3204,7 @@ function buildPricingTab(people, trade){
       '<div class="field"><label>Útiköltség — segéd szerelő (Ft/nap)</label><input type="number" id="a-travel-seged" value="'+STATE.catalog.ajto.travelRates.seged+'"></div></div>' +
       '<div class="row" style="max-width:420px;margin-top:1rem"><div class="field"><label>Túlóradíj — vezető szerelő (Ft/óra)</label><input type="number" id="a-overtime-vezeto" value="'+STATE.catalog.ajto.overtimeRates.vezeto+'"></div>' +
       '<div class="field"><label>Túlóradíj — segéd szerelő (Ft/óra)</label><input type="number" id="a-overtime-seged" value="'+STATE.catalog.ajto.overtimeRates.seged+'"></div></div>' +
-      '<p class="muted" style="font-size:.8rem;margin-top:.4rem">A napi 9 óra fölötti ledolgozott idő (Munkakezdés–Munkavég alapján, tört órával) után jár, a szerelő szerepköre szerinti díjjal.</p>' +
+      '<p class="muted" style="font-size:.8rem;margin-top:.4rem">2026.10.31-ig: a napi 9 óra fölötti ledolgozott idő (Munkakezdés–Munkavég alapján, tört órával) után jár, a szerelő szerepköre szerinti díjjal. 2026.11.01-től: ugyanez a díj az órás minimum számításához is — ha a ledolgozott óra × ez a díj meghaladja a tétel+útiköltség összegét, az előbbi jár a nap kifizetéseként.</p>' +
       '<div class="row" style="max-width:420px;margin-top:1rem"><div class="field"><label>Javítási órabér — vezető szerelő (Ft/óra)</label><input type="number" id="a-repair-vezeto" value="'+STATE.catalog.ajto.repairRates.vezeto+'"></div>' +
       '<div class="field"><label>Javítási órabér — segéd szerelő (Ft/óra)</label><input type="number" id="a-repair-seged" value="'+STATE.catalog.ajto.repairRates.seged+'"></div></div>' +
       '<p class="muted" style="font-size:.8rem;margin-top:.4rem">Egész napos javításnál jár, a teljes ledolgozott idő után (tört órával), útiköltség és tételes díjazás nélkül.</p>'
@@ -3402,7 +3425,8 @@ function openEntryModal(personId, date){
       (person.trade==="ajto" && e.workStart && e.workEnd ? '<div class="recent-item"><span>Munkaidő</span><span class="mono">'+e.workStart+'–'+e.workEnd+'</span></div>' : '') +
       (person.trade==="ajto" && !e.repairDay && e.teamColor ? '<div class="recent-item"><span>Csapatszín</span><span class="mono">'+escapeHtml(e.teamColor)+'</span></div>' : '') +
       (person.trade==="ajto" && e.repairDay ? '<div class="recent-item"><span>Javítási órabér</span><span class="mono">'+(workedHoursOf(e)||0).toFixed(2)+' óra × '+fmtFt(ajtoRepairRate(person))+'/óra = '+fmtFt(ajtoRepairPay(e,person))+'</span></div>' : '') +
-      (person.trade==="ajto" && !e.repairDay && ajtoOvertimeHours(e) > 0 ? '<div class="recent-item"><span>Túlóra (9 óra fölött)</span><span class="mono">'+ajtoOvertimeHours(e).toFixed(2)+' óra × '+fmtFt(ajtoOvertimeRate(person))+'/óra = '+fmtFt(ajtoOvertimePay(e,person))+'</span></div>' : '') +
+      (person.trade==="ajto" && !e.repairDay && !ajtoHourlyMinActive(e) && ajtoOvertimeHours(e) > 0 ? '<div class="recent-item"><span>Túlóra (9 óra fölött)</span><span class="mono">'+ajtoOvertimeHours(e).toFixed(2)+' óra × '+fmtFt(ajtoOvertimeRate(person))+'/óra = '+fmtFt(ajtoOvertimePay(e,person))+'</span></div>' : '') +
+      (person.trade==="ajto" && !e.repairDay && ajtoHourlyMinActive(e) && ajtoHourlyMinWon(e,person) ? '<div class="recent-item"><span>Órás minimum ('+(workedHoursOf(e)||0).toFixed(2)+' óra × '+fmtFt(ajtoOvertimeRate(person))+'/óra)</span><span class="mono">'+fmtFt(ajtoHourlyPay(e,person))+'</span></div>' : '') +
       (person.trade==="kerites" && (e.bontasFestesOra||e.garanciaEgyebOra) ? '<div class="recent-item"><span>Bontás/festés + garancia</span><span class="mono">'+((e.bontasFestesOra||0)+(e.garanciaEgyebOra||0))+' óra</span></div>' : '') +
       (person.trade==="kerites" ? keritesHoursInfoHtml(e) : '') +
       '<div class="recent-item"><strong>Érték</strong><strong class="mono">'+fmtFt(calcEntryValue(e,person))+'</strong></div>' +
