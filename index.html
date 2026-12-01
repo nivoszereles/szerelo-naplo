@@ -454,6 +454,7 @@ function workedHoursOf(entry){
   return diff>0 ? diff : null;
 }
 var AJTO_OVERTIME_THRESHOLD_HOURS = 9;
+var AJTO_DAILY_CAPPED_ITEM_KEYS = { videk: 1 };
 function ajtoOvertimeHours(entry){
   var h = workedHoursOf(entry);
   if (h==null) return 0;
@@ -572,9 +573,12 @@ function calcEntryValue(entry, person){
     if (entry.repairDay) return ajtoRepairPay(entry, person);
     var items = STATE.catalog.ajto.items, itemsTotal = 0, anyQty = false;
     for (var i=0;i<items.length;i++){
-      var q = (entry.items && entry.items[items[i].key]) || 0;
+      var key = items[i].key;
+      var q = (entry.items && entry.items[key]) || 0;
       if (q>0) anyQty = true;
-      itemsTotal += q * (person.prices[items[i].key]||0);
+      var cap = AJTO_DAILY_CAPPED_ITEM_KEYS[key];
+      var payQty = (cap!=null && q>cap) ? cap : q;
+      itemsTotal += payQty * (person.prices[key]||0);
     }
     if (!anyQty && entry.doorLines && entry.doorLines.length) anyQty = true;
     var travel = anyQty ? (person.travelFeePerDay||0) : 0;
