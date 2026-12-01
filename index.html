@@ -617,11 +617,11 @@ function calcEntryValue(entry, person){
       }
     }
     if (isSaturday(entry.date)) ajtoVal = Math.min(ajtoVal*2, AJTO_SATURDAY_PAY_CAP);
-    return ajtoVal;
+    return ajtoVal * (person.payMultiplier||1);
   } else {
     var b = keritesHourBreakdown(entry);
     var payHours = b.clocked!=null ? Math.max(b.perf, b.clocked) : b.perf;
-    return payHours * (person.hourlyRate||0);
+    return payHours * (person.hourlyRate||0) * (person.payMultiplier||1);
   }
 }
 
@@ -883,7 +883,7 @@ function loadState(afterOk){
     });
     var travelRates = { vezeto: settings.travel_rate_vezeto||0, seged: settings.travel_rate_seged||0 };
     var people = (r[2]||[]).map(function(p){
-      var out = { id:p.id, name:p.name, trade:p.trade, role:keyToRole(p.role), active:p.active };
+      var out = { id:p.id, name:p.name, trade:p.trade, role:keyToRole(p.role), active:p.active, payMultiplier:(p.pay_multiplier||1) };
       if (p.pin) out.pin = p.pin;
       if (p.trade === "ajto"){
         var rk = roleToKey(out.role);
