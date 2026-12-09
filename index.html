@@ -1231,7 +1231,7 @@ function renderEntry(){
     }).join("");
   }
   function buildingTypeOptionsHtml(selected){
-    return '<option value="">— nincs —</option>' + ajtoItemsByGroup("epulet").map(function(it){
+    return ajtoItemsByGroup("epulet").map(function(it){
       return '<option value="'+it.key+'"'+(selected===it.key?" selected":"")+'>'+escapeHtml(it.label)+'</option>';
     }).join("");
   }
@@ -1272,7 +1272,7 @@ function renderEntry(){
       '<div class="field dl-address-field"><label>Ügyfél neve <span style="color:var(--flag)">*</span></label><input type="text" class="dl-address" placeholder="pl. Kovács János" value="'+escapeHtml(line.address||"")+'"></div>' +
       '<div class="field dl-orderref-field"><label>Munka / rendelés azonosító <span style="color:var(--flag)">*</span></label><input type="text" class="dl-order" placeholder="pl. 1060/26" value="'+escapeHtml(line.orderRef||"")+'"></div>' +
       '<div class="field dl-doortype-field"><label>Ajtó típus <span style="color:var(--flag)">*</span></label><select class="dl-door-type">'+doorTypeOptionsHtml(line.doorType)+'</select></div>' +
-      '<div class="field"><label>Épület típus</label><select class="dl-building-type">'+buildingTypeOptionsHtml(line.buildingType)+'</select></div>' +
+      '<div class="field"><label>Épület típus/nyílás</label><select class="dl-building-type">'+buildingTypeOptionsHtml(line.buildingType)+'</select></div>' +
       '<div class="field"><label>Kiegészítők</label><div class="extras-check-grid">'+extrasCheckboxesHtml(line.extras||[])+'</div></div>' +
       '<div class="field dl-qty-field dl-qty-box"><label>Darabszám</label><div class="stepper">' +
       '<button type="button" class="dl-qty-dec"'+(isLocked?" disabled":"")+'>–</button>' +
@@ -1820,7 +1820,7 @@ function renderEntry(){
       readDoorLinesFromDom();
       doorLineSeq++;
       var newLineId = "dl-new-"+doorLineSeq+"-"+Date.now().toString(36);
-      doorLines.push({ lineId:newLineId, doorType:"", buildingType:"", extras:[], address:"", orderRef:"", status:null, comment:"", problemType:null, qty:1, _photos:{existing:[],removed:[],pending:[]}, _metalCovers: blankMetalCovers() });
+      doorLines.push({ lineId:newLineId, doorType:"", buildingType:"csaladi_natur", extras:[], address:"", orderRef:"", status:null, comment:"", problemType:null, qty:1, _photos:{existing:[],removed:[],pending:[]}, _metalCovers: blankMetalCovers() });
       rerenderDoorLinesList();
     };
   }
