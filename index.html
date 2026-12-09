@@ -490,7 +490,9 @@ function ajtoBasePayFromDoorLines(entry, person){
     if (l.status === "failed") return;
     anyQty = true;
     var q = (parseInt(l.qty,10)>=1) ? parseInt(l.qty,10) : 1;
-    var mult = q > 1 ? AJTO_PROJECT_DISCOUNT_MULTIPLIER : 1;
+    var crewSize = (parseInt(l.crewSize,10)>=2) ? parseInt(l.crewSize,10) : 2;
+    var crewFactor = (q > 1 && crewSize > 2) ? (2/crewSize) : 1;
+    var mult = (q > 1 ? AJTO_PROJECT_DISCOUNT_MULTIPLIER : 1) * crewFactor;
     var keys = [];
     if (l.doorType) keys.push(l.doorType);
     if (l.buildingType) keys.push(l.buildingType);
@@ -1279,6 +1281,12 @@ function renderEntry(){
       '<input type="number" inputmode="numeric" class="qty mono dl-qty" min="1" value="'+(line.qty||1)+'"'+(isLocked?" disabled":"")+'>' +
       '<button type="button" class="dl-qty-inc"'+(isLocked?" disabled":"")+'>+</button></div>' +
       '<p class="muted" style="font-size:.78rem;margin-top:.3rem">'+(isLocked ? 'Probléma vagy meghiúsulás esetén csak 1 db rögzíthető ezen a soron.' : 'Ha több egyforma ajtó épült be ugyanígy (azonos típus, épület, kiegészítők), itt add meg a darabszámot.')+'</p>' +
+      '<div class="dl-crew-field" style="margin-top:.7rem"><label>Létszám a projekten</label><div class="stepper">' +
+      '<button type="button" class="dl-crew-dec"'+(isLocked?" disabled":"")+'>–</button>' +
+      '<input type="number" inputmode="numeric" class="qty mono dl-crew" min="2" value="'+(line.crewSize||2)+'"'+(isLocked?" disabled":"")+'>' +
+      '<button type="button" class="dl-crew-inc"'+(isLocked?" disabled":"")+'>+</button></div>' +
+      '<p class="muted" style="font-size:.78rem;margin-top:.3rem">Alapból 2 fő. Ha ennél többen dolgoztak ezen a projekten, add meg a létszámot — a kifizetés arányosan oszlik.</p>' +
+      '</div>' +
       '</div>' +
       '<div class="field dl-status-field" style="margin-top:.9rem"><label>Beépítés állapota <span style="color:var(--flag)">*</span></label><div class="addr-status-group">' +
       '<button type="button" class="dl-status-btn" data-dl-status="done"'+(line.status==="done"?" active":"")+'>Kész</button>' +
@@ -1309,7 +1317,7 @@ function renderEntry(){
       var linePhotos = (existing.photos||[]).filter(function(p){ return p.doorLineId===lineId; });
       doorLines.push({
         lineId: lineId, doorType: l.doorType||"", buildingType: l.buildingType||"", extras: (l.extras||[]).slice(), address: l.address||"",
-        orderRef: l.orderRef||"", status: l.status||null, comment: l.comment||"", problemType: l.problemType||null, qty: l.qty||1,
+        orderRef: l.orderRef||"", status: l.status||null, comment: l.comment||"", problemType: l.problemType||null, qty: l.qty||1, crewSize: l.crewSize||2,
         _photos: { existing: linePhotos, removed: [], pending: [] },
         _metalCovers: (l.metalCoverSizes && l.metalCoverSizes.length===3) ? l.metalCoverSizes.map(function(c){ return { excluded: !!c.excluded, a: (c.a!=null?c.a:null), b: (c.b!=null?c.b:null) }; }) : blankMetalCovers()
       });
@@ -1707,6 +1715,7 @@ function renderEntry(){
       if (isLocked){
         line.qty = 1;
         if (qtyInp) qtyInp.value = 1;
+        line.crewSize = 2;
       }
       if (qtyInp) qtyInp.disabled = isLocked;
       if (qtyField){
@@ -1714,6 +1723,12 @@ function renderEntry(){
         var hint = qtyField.querySelector("p");
         if (hint) hint.textContent = isLocked ? "Probléma vagy meghiúsulás esetén csak 1 db rögzíthető ezen a soron." : "Ha több egyforma ajtó épült be ugyanígy (azonos típus, épület, kiegészítők), itt add meg a darabszámot.";
       }
+      var crewInp = card.querySelector(".dl-crew");
+      if (crewInp){
+        if (isLocked) crewInp.value = 2;
+        crewInp.disabled = isLocked;
+      }
+      card.querySelectorAll(".dl-crew-dec,.dl-crew-inc").forEach(function(b){ b.disabled = isLocked; });
     }
     function syncLineStatusUi(){
       card.querySelectorAll(".dl-status-btn").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-dl-status")===line.status); });
@@ -1737,6 +1752,12 @@ function renderEntry(){
     if (dlQtyDec) dlQtyDec.onclick = function(){ var v = Math.max(1, (parseInt((dlQty||{}).value,10)||1) - 1); if (dlQty) dlQty.value = v; line.qty = v; };
     var dlQtyInc = card.querySelector(".dl-qty-inc");
     if (dlQtyInc) dlQtyInc.onclick = function(){ var v = Math.max(1, (parseInt((dlQty||{}).value,10)||1) + 1); if (dlQty) dlQty.value = v; line.qty = v; };
+    var dlCrew = card.querySelector(".dl-crew");
+    if (dlCrew) dlCrew.oninput = function(){ var v = parseInt(dlCrew.value,10); line.crewSize = (v>=2) ? v : 2; };
+    var dlCrewDec = card.querySelector(".dl-crew-dec");
+    if (dlCrewDec) dlCrewDec.onclick = function(){ var v = Math.max(2, (parseInt((dlCrew||{}).value,10)||2) - 1); if (dlCrew) dlCrew.value = v; line.crewSize = v; };
+    var dlCrewInc = card.querySelector(".dl-crew-inc");
+    if (dlCrewInc) dlCrewInc.onclick = function(){ var v = Math.max(2, (parseInt((dlCrew||{}).value,10)||2) + 1); if (dlCrew) dlCrew.value = v; line.crewSize = v; };
     card.querySelectorAll(".dl-status-btn").forEach(function(b){
       b.onclick = function(){
         line.status = b.getAttribute("data-dl-status");
@@ -1793,6 +1814,8 @@ function renderEntry(){
       line.problemType = (card.querySelector(".dl-problem-type")||{}).value || "";
       var qtyVal = parseInt((card.querySelector(".dl-qty")||{}).value,10);
       line.qty = (line.status==="problem"||line.status==="failed") ? 1 : ((qtyVal>=1) ? qtyVal : 1);
+      var crewVal = parseInt((card.querySelector(".dl-crew")||{}).value,10);
+      line.crewSize = (line.status==="problem"||line.status==="failed") ? 2 : ((crewVal>=2) ? crewVal : 2);
     });
   }
   function wireDoorLineRemoveButtons(){
@@ -1820,7 +1843,7 @@ function renderEntry(){
       readDoorLinesFromDom();
       doorLineSeq++;
       var newLineId = "dl-new-"+doorLineSeq+"-"+Date.now().toString(36);
-      doorLines.push({ lineId:newLineId, doorType:"", buildingType:"csaladi_natur", extras:[], address:"", orderRef:"", status:null, comment:"", problemType:null, qty:1, _photos:{existing:[],removed:[],pending:[]}, _metalCovers: blankMetalCovers() });
+      doorLines.push({ lineId:newLineId, doorType:"", buildingType:"csaladi_natur", extras:[], address:"", orderRef:"", status:null, comment:"", problemType:null, qty:1, crewSize:2, _photos:{existing:[],removed:[],pending:[]}, _metalCovers: blankMetalCovers() });
       rerenderDoorLinesList();
     };
   }
@@ -1990,6 +2013,7 @@ function renderEntry(){
           comment: (l.status==="problem"||l.status==="failed") ? (l.comment||"") : "",
           problemType: l.status==="problem" ? (l.problemType||null) : null,
           qty: (l.status==="problem"||l.status==="failed") ? 1 : (parseInt(l.qty,10)>=1 ? parseInt(l.qty,10) : 1),
+          crewSize: (l.status==="problem"||l.status==="failed") ? 2 : (parseInt(l.crewSize,10)>=2 ? parseInt(l.crewSize,10) : 2),
           metalCoverSizes: (l.status==="problem" && l.problemType===METAL_COVER_PROBLEM_TYPE) ? l._metalCovers.map(function(c){ return c.excluded ? {excluded:true,a:null,b:null} : {excluded:false,a:c.a,b:c.b}; }) : null
         };
       });
