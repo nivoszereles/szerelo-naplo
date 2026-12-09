@@ -482,7 +482,47 @@ function ajtoRepairPay(entry, person){
 }
 var AJTO_HOURLY_MIN_CUTOFF = "2026-11-01";
 var AJTO_SATURDAY_PAY_CAP = 30000;
+var AJTO_PROJECT_DISCOUNT_CUTOFF = "2026-11-01";
+var AJTO_PROJECT_DISCOUNT_MULTIPLIER = 0.8;
+function ajtoBasePayFromDoorLines(entry, person){
+  var contrib = {}, capTotal = {}, capMult = {}, anyQty = false;
+  entry.doorLines.forEach(function(l){
+    if (l.status === "failed") return;
+    anyQty = true;
+    var q = (parseInt(l.qty,10)>=1) ? parseInt(l.qty,10) : 1;
+    var mult = q > 1 ? AJTO_PROJECT_DISCOUNT_MULTIPLIER : 1;
+    var keys = [];
+    if (l.doorType) keys.push(l.doorType);
+    if (l.buildingType) keys.push(l.buildingType);
+    (l.extras||[]).forEach(function(k){ keys.push(k); });
+    keys.forEach(function(k){
+      if (AJTO_DAILY_CAPPED_ITEM_KEYS[k] != null){
+        capTotal[k] = (capTotal[k]||0) + q;
+        if (capMult[k]==null) capMult[k] = mult;
+      } else {
+        var ck = k + "|" + mult;
+        contrib[ck] = (contrib[ck]||0) + q;
+      }
+    });
+  });
+  var itemsTotal = 0;
+  Object.keys(contrib).forEach(function(ck){
+    var idx = ck.lastIndexOf("|");
+    var k = ck.slice(0, idx), mult = parseFloat(ck.slice(idx+1));
+    itemsTotal += contrib[ck] * mult * (person.prices[k]||0);
+  });
+  Object.keys(capTotal).forEach(function(k){
+    var cap = AJTO_DAILY_CAPPED_ITEM_KEYS[k];
+    var payQty = Math.min(capTotal[k], cap);
+    itemsTotal += payQty * capMult[k] * (person.prices[k]||0);
+  });
+  var travel = anyQty ? (person.travelFeePerDay||0) : 0;
+  return itemsTotal + travel;
+}
 function ajtoBasePay(entry, person){
+  if (entry.date >= AJTO_PROJECT_DISCOUNT_CUTOFF && entry.doorLines && entry.doorLines.length){
+    return ajtoBasePayFromDoorLines(entry, person);
+  }
   var items = STATE.catalog.ajto.items, itemsTotal = 0, anyQty = false;
   for (var i=0;i<items.length;i++){
     var key = items[i].key;
