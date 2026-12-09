@@ -1274,7 +1274,7 @@ function renderEntry(){
       '<div class="field dl-doortype-field"><label>Ajtó típus <span style="color:var(--flag)">*</span></label><select class="dl-door-type">'+doorTypeOptionsHtml(line.doorType)+'</select></div>' +
       '<div class="field"><label>Épület típus/nyílás</label><select class="dl-building-type">'+buildingTypeOptionsHtml(line.buildingType)+'</select></div>' +
       '<div class="field"><label>Kiegészítők</label><div class="extras-check-grid">'+extrasCheckboxesHtml(line.extras||[])+'</div></div>' +
-      '<div class="field dl-qty-field dl-qty-box"><label>Darabszám</label><div class="stepper">' +
+      '<div class="field dl-qty-field dl-qty-box"><span class="pill info" style="margin-bottom:.4rem">Project szorzó</span><label>Darabszám</label><div class="stepper">' +
       '<button type="button" class="dl-qty-dec"'+(isLocked?" disabled":"")+'>–</button>' +
       '<input type="number" inputmode="numeric" class="qty mono dl-qty" min="1" value="'+(line.qty||1)+'"'+(isLocked?" disabled":"")+'>' +
       '<button type="button" class="dl-qty-inc"'+(isLocked?" disabled":"")+'>+</button></div>' +
