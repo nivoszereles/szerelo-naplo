@@ -832,6 +832,19 @@ function sb(path, opts){
     return r.text().then(function(t){ return t ? JSON.parse(t) : null; });
   });
 }
+function sbAll(path){
+  var sep = path.indexOf("?")>=0 ? "&" : "?";
+  var pageSize = 1000;
+  function fetchPage(offset, acc){
+    return sb(path + sep + "limit=" + pageSize + "&offset=" + offset).then(function(rows){
+      rows = rows || [];
+      acc = acc.concat(rows);
+      if (rows.length < pageSize) return acc;
+      return fetchPage(offset + pageSize, acc);
+    });
+  }
+  return fetchPage(0, []);
+}
 function sbUpsert(table, rows, conflictCols){
   return sb(table + "?on_conflict=" + conflictCols, {
     method: "POST", body: rows, prefer: "resolution=merge-duplicates,return=minimal"
@@ -909,7 +922,7 @@ function loadState(afterOk){
     sb("people?select=*"),
     sb("ajto_role_prices?select=*"),
     sb("catalog_items?select=*&order=sort_order"),
-    sb("entries?deleted_at=is.null&select=*,entry_items(item_key,qty)"),
+    sbAll("entries?deleted_at=is.null&select=*,entry_items(item_key,qty)"),
     sb("extras?deleted_at=is.null&select=*"),
     sb("month_locks?select=*"),
     sb("entry_photos?select=*")
